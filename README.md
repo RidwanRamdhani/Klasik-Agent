@@ -2,8 +2,7 @@
 
 Agent **tanpa LLM** yang menyusun jadwal tugas dengan loop
 `Observe → Decide → Act`. Keputusan diambil oleh rule engine Python murni;
-LangGraph hanya mengorkestrasi loop. README ini bersifat mandiri: dokumen
-desain internal tidak disertakan di repository.
+LangGraph hanya mengorkestrasi loop.
 
 ## Arsitektur
 
