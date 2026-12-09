@@ -2,9 +2,7 @@
 
 Agent **tanpa LLM** yang menyusun jadwal tugas dengan loop
 `Observe → Decide → Act`. Keputusan diambil oleh rule engine Python murni;
-LangGraph hanya mengorkestrasi loop. Semua keputusan desain mengikuti
-[`desain_A_classical_agent.txt`](desain_A_classical_agent.txt),
-[`solusi.md`](solusi.md), dan [`hardening.md`](hardening.md).
+LangGraph hanya mengorkestrasi loop.
 
 ## Arsitektur
 
