@@ -1,4 +1,4 @@
-"""Demo runner: scenario 9.1 and 9.2 from the design document."""
+"""Demo runner: basic scenario and task-injection scenario."""
 
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def scenario_9_1() -> None:
             task("C", Priority.LOW, 7, 30),
         ]
     )
-    show("9.1 Dasar (180 menit)", SchedulerAgent(env).run())
+    show("Skenario dasar (180 menit)", SchedulerAgent(env).run())
 
 
 def scenario_9_2() -> None:
@@ -80,7 +80,7 @@ def scenario_9_2() -> None:
             injected = True
             print("\n--- Task D masuk setelah act siklus 1 ---")
 
-    print("\n=== 9.2 Perubahan environment ===")
+    print("\n=== Skenario injeksi task ===")
     print_trace(tuple(entries))
     print("summary:", snapshot_summary(env))
 

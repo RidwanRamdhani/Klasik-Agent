@@ -2,9 +2,8 @@
 
 Agent **tanpa LLM** yang menyusun jadwal tugas dengan loop
 `Observe → Decide → Act`. Keputusan diambil oleh rule engine Python murni;
-LangGraph hanya mengorkestrasi loop. Semua keputusan desain mengikuti
-[`desain_A_classical_agent.txt`](desain_A_classical_agent.txt),
-[`solusi.md`](solusi.md), dan [`hardening.md`](hardening.md).
+LangGraph hanya mengorkestrasi loop. README ini bersifat mandiri: dokumen
+desain internal tidak disertakan di repository.
 
 ## Arsitektur
 
@@ -21,7 +20,7 @@ START → observe → decide → act ──(belum finish)──→ observe
 | Scoring | `agent/scoring.py` | `score()` dan `rank_key()` murni |
 | Rule engine | `agent/rules.py` | `decide(snapshot) -> Decision`, R1/R2/R3 |
 | Orkestrasi | `agent/agent.py` | node LangGraph, `SchedulerAgent`, `RunResult`, trace |
-| Demo | `main.py` | skenario 9.1 dan 9.2 |
+| Demo | `main.py` | skenario dasar dan skenario injeksi |
 | Test | `tests/` | unit + integration |
 
 `Environment` di-inject lewat closure, **tidak** disimpan di graph state.
@@ -43,10 +42,10 @@ Python 3.10+; dikembangkan dan diuji dengan Python 3.12 dan `langgraph==1.3.0`.
 .\.venv\Scripts\python.exe main.py
 ```
 
-Output skenario 9.1:
+Output skenario dasar:
 
 ```text
-=== 9.1 Dasar (180 menit) ===
+=== Skenario dasar (180 menit) ===
 step  rule  action    task  before  after  score  status
    1  R2    schedule  A        180     60      6  ok
    2  R2    schedule  B         60      0      4  ok
@@ -54,7 +53,7 @@ step  rule  action    task  before  after  score  status
    4  R3    finish    -          0      0      -  ok
 ```
 
-Output skenario 9.2 (D masuk setelah `act` siklus 1):
+Output skenario injeksi (D masuk setelah `act` siklus 1):
 
 ```text
 step  rule  action    task  before  after  score  status
@@ -76,7 +75,7 @@ Cakupan test:
 - skor semua kombinasi priority × deadline dan seluruh tie-break,
 - `decide()` murni untuk R1/R2/R3,
 - validasi environment dan penolakan aksi tanpa mutasi state,
-- trace persis 9.1 dan 9.2 (termasuk injeksi lewat `graph.stream()`),
+- trace persis skenario dasar dan skenario injeksi (termasuk injeksi lewat `graph.stream()`),
 - 10 task selesai tanpa abort,
 - `MAX_STEPS` rendah → abort eksplisit + daftar Pending,
 - environment kosong, task pas, task kelebihan 1 menit, semua task terlalu besar,
@@ -113,7 +112,7 @@ Rules diperiksa berurutan, satu aksi per siklus:
 | R1 | `postpone_key = (task.id,)`, deterministic fallback |
 | Batas langkah | `max_steps = jumlah_task + 5` (default), abort eksplisit `MAX_STEPS_REACHED` |
 | `recursion_limit` | `3 * max_steps + 20` |
-| Injeksi 9.2 | `graph.stream()` + `env.add_task(D)` setelah chunk `act` pertama |
+| Injeksi task | `graph.stream()` + `env.add_task(D)` setelah chunk `act` pertama |
 | Aksi | `Action`/`Decision` terstruktur; `EnvError.code` stabil |
 | `act` | fail-fast, tanpa retry, satu penolakan → abort |
 | `finish` | sinyal kontrol agent, bukan method environment |
