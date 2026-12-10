@@ -17,7 +17,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-py-modules = ["environment", "main"]
+py-modules = ["environment", "main", "cli"]
 
 [tool.setuptools.packages.find]
 include = ["agent*"]

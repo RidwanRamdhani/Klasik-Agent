@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from agent.agent import RunResult, SchedulerAgent
-from agent.types import Priority, Task, TraceEntry
+from agent.types import Priority, Snapshot, Status, Task, TraceEntry
 from environment import Environment
 
 
@@ -29,9 +29,50 @@ def print_trace(history: tuple[TraceEntry, ...]) -> None:
         )
 
 
+def print_final_schedule(snapshot: Snapshot) -> None:
+    """Print the resulting schedule in execution order."""
+    by_id = {task.id: task for task in snapshot.tasks}
+
+    print("\n=== Jadwal akhir ===")
+    if not snapshot.schedule:
+        print("(tidak ada task yang dijadwalkan)")
+    else:
+        header = (
+            f"{'#':>2}  {'id':<8}  {'nama':<24}  {'priority':<8}  "
+            f"{'durasi':>6}  {'mulai':>6}  {'selesai':>7}"
+        )
+        print(header)
+        print("-" * len(header))
+        elapsed = 0
+        for index, task_id in enumerate(snapshot.schedule, start=1):
+            item = by_id[task_id]
+            start = elapsed
+            elapsed += item.duration_min
+            name = item.name if len(item.name) <= 24 else item.name[:21] + "..."
+            print(
+                f"{index:>2}  {item.id:<8}  {name:<24}  {item.priority.value:<8}  "
+                f"{item.duration_min:>6}  {start:>6}  {elapsed:>7}"
+            )
+        print("(mulai/selesai dalam menit, dihitung dari awal jadwal)")
+
+    postponed = [
+        item for item in snapshot.tasks if item.status == Status.POSTPONED
+    ]
+    if postponed:
+        print("\nDitunda (tidak masuk jadwal):")
+        for item in postponed:
+            print(
+                f"  - {item.id} ({item.name}) - {item.duration_min} menit, "
+                f"due {item.due_in_days} hari"
+            )
+
+    print(f"\nSisa waktu: {snapshot.remaining_min} menit")
+
+
 def show(title: str, result: RunResult) -> None:
     print(f"\n=== {title} ===")
     print_trace(result.history)
+    print_final_schedule(result.snapshot)
     print("summary:", result.summary())
 
 
@@ -82,6 +123,7 @@ def scenario_9_2() -> None:
 
     print("\n=== Skenario injeksi task ===")
     print_trace(tuple(entries))
+    print_final_schedule(env.get_task_state())
     print("summary:", snapshot_summary(env))
 
 

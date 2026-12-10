@@ -19,8 +19,9 @@ START → observe → decide → act ──(belum finish)──→ observe
 | Scoring | `agent/scoring.py` | `score()` dan `rank_key()` murni |
 | Rule engine | `agent/rules.py` | `decide(snapshot) -> Decision`, R1/R2/R3 |
 | Orkestrasi | `agent/agent.py` | node LangGraph, `SchedulerAgent`, `RunResult`, trace |
+| CLI | `cli.py` | input task interaktif atau dari JSON |
 | Demo | `main.py` | skenario dasar dan skenario injeksi |
-| Test | `tests/` | unit + integration |
+| Test | `tests/` | unit + integration + CLI |
 
 `Environment` di-inject lewat closure, **tidak** disimpan di graph state.
 Graph state hanya berisi `snapshot`, `decision`, `step`, `finished`, `history`,
@@ -35,7 +36,158 @@ python -m venv .venv
 
 Python 3.10+; dikembangkan dan diuji dengan Python 3.12 dan `langgraph==1.3.0`.
 
-## Menjalankan demo
+## Cara menjalankan agent
+
+Ada tiga cara memberi task ke agent.
+
+### 1. Lewat file JSON
+
+Buat file, misalnya `tasks.json`:
+
+```json
+{
+  "remaining_min": 180,
+  "tasks": [
+    {
+      "id": "A",
+      "name": "Laporan mingguan",
+      "priority": "High",
+      "due_in_days": 1,
+      "duration_min": 120
+    },
+    {
+      "id": "B",
+      "name": "Review kode",
+      "priority": "Medium",
+      "due_in_days": 3,
+      "duration_min": 60
+    }
+  ]
+}
+```
+
+Lalu jalankan:
+
+```powershell
+.\.venv\Scripts\python.exe cli.py tasks.json
+```
+
+Opsi tambahan:
+
+```powershell
+# ubah sisa waktu awal (default 180 menit)
+.\.venv\Scripts\python.exe cli.py tasks.json --remaining 240
+
+# paksa batas langkah agent
+.\.venv\Scripts\python.exe cli.py tasks.json --max-steps 20
+```
+
+File juga boleh hanya berisi list task; `remaining_min` otomatis 180:
+
+```json
+[
+  {
+    "id": "A",
+    "priority": "High",
+    "due_in_days": 1,
+    "duration_min": 120
+  }
+]
+```
+
+Field yang dikenali:
+
+| Field | Wajib | Arti |
+|---|---|---|
+| `id` | ya | id unik task, dipakai di trace |
+| `name` | tidak | nama task; default = `id` |
+| `priority` | tidak | `High`, `Medium`, atau `Low`; default `Medium` |
+| `due_in_days` | ya | tenggat dalam hari, `>= 0` |
+| `duration_min` | ya | durasi dalam menit, `> 0` |
+
+Contoh siap pakai ada di `contoh_tasks.json`:
+
+```powershell
+.\.venv\Scripts\python.exe cli.py contoh_tasks.json
+```
+
+### 2. Interaktif
+
+```powershell
+.\.venv\Scripts\python.exe cli.py
+```
+
+Agent akan menanyakan satu task per satu:
+
+```text
+Masukkan task satu per satu. ID kosong = selesai.
+
+ID task (kosong=selesai): A
+Nama task: Laporan mingguan
+Priority [High/Medium/Low] (Medium): High
+Due in days (0): 1
+Duration (minutes): 120
+  + task A ditambahkan
+
+ID task (kosong=selesai):
+```
+
+Setelah selesai, agent langsung berjalan dan menampilkan trace keputusan.
+
+### 3. Dari kode Python
+
+```python
+from agent.agent import SchedulerAgent
+from agent.types import Priority, Task
+from environment import Environment
+
+env = Environment(
+    [
+        Task(
+            id="A",
+            name="Laporan mingguan",
+            priority=Priority.HIGH,
+            due_in_days=1,
+            duration_min=120,
+        ),
+        Task(
+            id="B",
+            name="Review kode",
+            priority=Priority.MEDIUM,
+            due_in_days=3,
+            duration_min=60,
+        ),
+    ],
+    remaining_min=180,
+)
+
+result = SchedulerAgent(env).run()
+print(result.summary())
+for entry in result.history:
+    print(entry)
+```
+
+Task baru bisa ditambahkan sebelum run atau antar siklus lewat
+`env.add_task(Task(...))`. Setelah agent `finish`, task baru diproses dengan run
+baru (`SchedulerAgent(env).run()`).
+
+Arti output trace:
+
+| Kolom | Arti |
+|---|---|
+| `rule` | aturan yang dipilih: R1 postpone, R2 schedule, R3 finish |
+| `action` | aksi yang dijalankan |
+| `task` | id task yang terkena aksi |
+| `before` / `after` | sisa waktu sebelum dan sesudah aksi |
+| `score` | skor task saat dijadwalkan |
+| `status` | `ok`, `rejected`, atau `abort` |
+
+Setelah trace, CLI menampilkan **Jadwal akhir** dalam urutan eksekusi, lengkap
+dengan nama, priority, durasi, dan waktu mulai/selesai kumulatif (menit ke-berapa
+dari awal jadwal). Task yang tidak muat ditampilkan terpisah sebagai
+`Ditunda (tidak masuk jadwal)`, diikuti sisa waktu.
+
+## Demo skenario
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
@@ -50,6 +202,18 @@ step  rule  action    task  before  after  score  status
    2  R2    schedule  B         60      0      4  ok
    3  R1    postpone  C          0      0      2  ok
    4  R3    finish    -          0      0      -  ok
+
+=== Jadwal akhir ===
+ #  id        nama                      priority  durasi   mulai  selesai
+-------------------------------------------------------------------------
+ 1  A         Task A                    High         120       0      120
+ 2  B         Task B                    Medium        60     120      180
+(mulai/selesai dalam menit, dihitung dari awal jadwal)
+
+Ditunda (tidak masuk jadwal):
+  - C (Task C) - 30 menit, due 7 hari
+
+Sisa waktu: 0 menit
 ```
 
 Output skenario injeksi (D masuk setelah `act` siklus 1):
@@ -61,6 +225,19 @@ step  rule  action    task  before  after  score  status
    3  R1    postpone  B          0      0      4  ok
    4  R1    postpone  C          0      0      2  ok
    5  R3    finish    -          0      0      -  ok
+
+=== Jadwal akhir ===
+ #  id        nama                      priority  durasi   mulai  selesai
+-------------------------------------------------------------------------
+ 1  A         Task A                    High         120       0      120
+ 2  D         Task D                    High          60     120      180
+(mulai/selesai dalam menit, dihitung dari awal jadwal)
+
+Ditunda (tidak masuk jadwal):
+  - B (Task B) - 60 menit, due 3 hari
+  - C (Task C) - 30 menit, due 7 hari
+
+Sisa waktu: 0 menit
 ```
 
 ## Menjalankan test
@@ -80,7 +257,8 @@ Cakupan test:
 - environment kosong, task pas, task kelebihan 1 menit, semua task terlalu besar,
 - `act` fail-fast saat environment menolak aksi,
 - lifecycle `add_task` setelah finish (run baru),
-- snapshot immutable dan tidak memutasi environment.
+- snapshot immutable dan tidak memutasi environment,
+- CLI: input JSON valid, field wajib hilang, dan JSON rusak.
 
 ## Aturan dan skor
 
@@ -137,6 +315,8 @@ Kode error environment: `TASK_NOT_FOUND`, `TASK_NOT_PENDING`,
 
 ```text
 environment.py
+cli.py           # input task interaktif atau dari JSON
+contoh_tasks.json
 agent/
   __init__.py
   agent.py       # graph, node, runner, trace
@@ -148,6 +328,7 @@ tests/
   test_scoring.py
   test_rules.py
   test_agent.py
+  test_cli.py
 main.py
 pyproject.toml
 README.md
